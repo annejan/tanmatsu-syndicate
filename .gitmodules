@@ -1,0 +1,15 @@
+[submodule "components/freesynd/freesynd"]
+	path = components/freesynd/freesynd
+	url = https://github.com/bni/freesynd
+[submodule "components/freesynd/utfcpp"]
+	path = components/freesynd/utfcpp
+	url = https://github.com/nemtrif/utfcpp
+[submodule "components/freesynd/CRCpp"]
+	path = components/freesynd/CRCpp
+	url = https://github.com/d-bahr/CRCpp
+[submodule "components/adlmidi/libADLMIDI"]
+	path = components/adlmidi/libADLMIDI
+	url = https://github.com/Wohlstand/libADLMIDI
+[submodule "port-kit"]
+	path = port-kit
+	url = https://github.com/annejan/tanmatsu-port-kit

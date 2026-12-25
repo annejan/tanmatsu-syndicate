@@ -1,0 +1,41 @@
+Syndicate (FreeSynd) for Tanmatsu
+=================================
+
+This app is built from FreeSynd (https://github.com/bni/freesynd), a free
+recreation of the game engine of Syndicate (Bullfrog Productions, 1993). It
+needs the data of the original game, which is not part of this app. The
+parts have these licences. LICENSES/ has every licence text; REUSE.toml and
+the SPDX header of each source file say which file is under which.
+
+The app as a whole is under the GNU General Public License, version 3 or
+later (LICENSES/GPL-3.0-or-later.txt), because FreeSynd is. Each part keeps
+its own licence. All of them allow this combination.
+
+1. FreeSynd (components/freesynd/freesynd, a git submodule) is copyright
+   the FreeSynd team (its AUTHORS file), under the GNU General Public
+   License, version 3 or later (the header of each file). Its text files in
+   data/lang and data/ref are in the app.
+
+2. UTF8-CPP (components/freesynd/utfcpp, a git submodule) is copyright 2006
+   Nemanja Trifunovic, under the Boost Software License 1.0.
+
+3. CRC++ (components/freesynd/CRCpp, a git submodule) is copyright (c) 2022
+   Daniel Bahr, under the 3-clause BSD licence.
+
+4. libADLMIDI (components/adlmidi/libADLMIDI, a git submodule) is copyright
+   (c) 2010-2014 Joel Yliluoma and (c) 2015-2026 Vitaly Novichkov and
+   contributors, under the GNU General Public License, version 3 or later.
+   Parts of it are under GPL-2.0-or-later (the OPL3 emulator, from DOSBox),
+   LGPL-2.1-or-later, MIT and BSL-1.0. One of its instrument banks,
+   "AIL (Syndicate)", is in the app.
+
+5. tanmatsu-port-kit (port-kit, a git submodule) is copyright (c) 2026
+   Anne Jan Brouwer. The SPDX header of each of its files gives the
+   licence: MIT, BSD-2-Clause, or Unlicense OR CC0-1.0.
+
+6. The Tanmatsu port (main, host, components/freesynd/port and shim, the
+   build files and tools) is copyright (c) 2026 Anne Jan Brouwer. The SPDX
+   header of each file gives its licence: GPL-3.0-or-later, MIT or CC0-1.0.
+
+Syndicate is a trademark of Electronic Arts. This port is not made, endorsed
+or supported by Electronic Arts or by the FreeSynd team.

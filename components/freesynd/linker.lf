@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The engine's static data without start values goes to PSRAM. The port's own
+# files stay in internal RAM: the mixer's blocks are used in the audio task.
+
+[scheme:fs_extram_bss]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:freesynd]
+archive: libfreesynd.a
+entries:
+    if ESP_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        * (fs_extram_bss)
+        audio_soft (default)
+        gfx_soft (default)
+        system_soft (default)
+        fs_input (default)
+        fs_script (default)
+        fs_tanmatsu (default)
+        usb_mouse (default)
