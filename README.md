@@ -5,8 +5,8 @@
 800x480, no GPU).
 
 **Status:** it runs on the badge with picture, sound and music: intro, menus,
-missions, saves. Missions show 30 to 40 pictures a second. So far only
-scripts have played it; see `NOTES.md`.
+missions, saves. Missions show 30 to 40 pictures a second. The release build
+has been played on the badge. Not every mission has been tried.
 
 You need your own copy of the game. The app and this repository contain no
 game data.
@@ -48,7 +48,8 @@ A USB mouse on the USB-A port works too. The other keys are the engine's own.
 ## Build
 
 ```
-git clone --recursive <this repository>
+git clone --recursive https://github.com/annejan/tanmatsu-syndicate
+cd tanmatsu-syndicate
 make badgelink                 # once: the upload tool
 make build DEVICE=tanmatsu
 make install DEVICE=tanmatsu   # over badgelink, with the launcher running

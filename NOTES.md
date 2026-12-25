@@ -3,9 +3,7 @@
 ## The human's answers
 - 2026-12-25: `/port-game FreeSynd`; "GoG files in ~/Downloads"; "I'm not near computer but Tanmatsu is
   connected". So: tests run unattended, with a script on the card and the camera.
-
-## Questions for the human (open)
-- Nobody has played it yet. Publishing waits for the human.
+- 2026-12-25, with the release build on the badge: "Everything is perfect", "plz do release".
 
 ## Decisions
 - Engine: bni/freesynd 2f8657e, an unchanged submodule. GPL-3.0-or-later. C++20 with exceptions and RTTI.
@@ -38,16 +36,18 @@
 - 8: fixes from the code review (pointer warp, typing on a USB keyboard, power button while loading, short arrow
   taps, a crash when quitting between two films, repeating bips). Mission 1 by script to the debrief: 34 fps
   in a street scene, clean quit. This debug build (crc32 0x7cba7811) is on the badge.
-- The release build is 1477472 bytes, 23 pages. It has not run on the badge: it takes no script.
+- The release build is 1477472 bytes, 23 pages. It takes no script.
 - The film of a won mission has applause with 99 repeats, and nothing in the engine stops it: only sounds
   shorter than a second repeat (`audio_soft.cpp`).
 - 9: speaker volume 100 at start (was 60). A 60 s recording of the intro at volume 60 (2026-12-25 09:35) has no
   match with the host's sound of the intro: the microphone did not hear the badge. The Heroes II port found
   the same with a human. At 100 the microphone hears it up to 18 dB above the room, and
   the recording matches the host's sound (correlation 0.73, next best place 0.28). This build (crc32
-  0x3546a7fe) is on the badge.
+  0x3546a7fe) was on the badge until the release build.
+- Release build (crc32 0x018a2db7) in AppFS and as a package in `/sd/apps/com.annejan.freesynd`. The human:
+  "Everything is perfect".
 - Tested by script: intro, menus, briefing, team selection, missions 1 and 18, walking, shooting, debrief,
-  save, load, a text field, quit. Not tested: keys, USB mouse, power button, the sound by ear.
+  save, load, a text field, quit. The human did not say which keys, mouse or missions they tried.
 
 ## Lessons for the skill
 - `std::format` links libstdc++'s `floating_to_chars.o`, 154 KB, even when no float is printed. Own
