@@ -23,8 +23,21 @@
 - `badge_claim` with `/sd/freesynd`, `appfs_install`, release after. Data: `tools/upload_tree.py`.
 - Unattended: `/sd/freesynd/script.txt` (format: `port/fs_script.h`), debug builds only. Remove it after.
 
-## Builds
-- 1 (debug): first boot. Nothing measured yet.
+## Builds (2026-12-25, all debug, all unattended with a script)
+- 1: first boot to the menus and briefing at 48 fps. Crash when a mission starts: `initMinimapTexture()` has
+  a 256 KB array on the stack, and the game's stack was 256 KB. Now 512 KB in PSRAM.
+- 2: mission 1 runs at 13 fps (74.6 ms a frame). `std::bad_alloc` at the first walk order: plain `char` is
+  unsigned on RISC-V and `createPath()` counts below zero in one. `-fsigned-char` for the engine.
+- 3: recorded drawing in bands on both cores: raster 74.6 -> 18.8 ms, 19 fps. Mission 1 to the debrief.
+- 4: two engine loops patched (`sources.cmake`: the spatial grid, the map walk): mission 1 near the panel's
+  limit. Mission 18 (1284 tiles in view) 21 fps, raster 36 ms.
+- 5: front to back with a bit for each pixel that is done, no band buffers: raster 24.6 ms, 28.6 fps.
+- 6: runs before pixels in the tile data: no gain. Kept, it is not slower.
+- 7: whole tiles skipped per band, runs joined over words: raster 21.6 ms, 30 fps in mission 18, 40 fps in
+  lighter scenes (the ceiling at 800x480), menus and intro 58 to 60 fps.
+- Tested by script: intro, menus, briefing, team selection, missions 1 and 18, walking, shooting, debrief,
+  save, load, a text field, quit. Not tested: keys, USB mouse, power button, the sound by ear (the PC's
+  microphone heard 3 dB over the room at volume 60).
 
 ## Lessons for the skill
 - `std::format` links libstdc++'s `floating_to_chars.o`, 154 KB, even when no float is printed. Own
@@ -35,3 +48,15 @@
   scaffold/patching.md.
 - One badgelink connection for a whole folder of small files: `tools/upload_tree.py`. Belongs:
   storage-memory.md.
+- Plain `char` is unsigned on RISC-V: `-fsigned-char` for every engine from the PC. FreeSynd's path search
+  looped until memory was full. Source: `components/freesynd/CMakeLists.txt`. Badge: yes. Belongs:
+  scaffold/toolchain.md.
+- An isometric map with much overdraw: record the drawing steps, then paint them from the last to the first
+  with a bit for each pixel that is done, in bands on both cores. 74.6 -> 21.6 ms for a heavier scene.
+  Source: `components/freesynd/port/gfx_soft.cpp`. Badge: yes. Belongs: display.md, symptoms/6-slow.md.
+- A C++ engine can spend a third of the frame on `vector<vector<T>>::assign()` for each tile of the map.
+  The profiler showed it in one run. Source: `sources.cmake`, the patch of mission.cpp. Badge: yes.
+  Belongs: symptoms/6-slow.md.
+- A script file on the card (move, click, key, text, shot, quit; `port/fs_script.h`), the same format as the
+  host build, let a whole port be brought up with nobody at the badge. The app must leave by itself on an
+  error then, not wait for a key. Badge: yes. Belongs: playtest.md, "Unattended runs".

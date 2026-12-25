@@ -4,6 +4,10 @@
 (Bullfrog, 1993), on the [Tanmatsu](https://tanmatsu.cloud) badge (ESP32-P4,
 800x480, no GPU).
 
+**Status:** it runs on the badge with picture, sound and music: intro, menus,
+missions, saves. Missions show 30 to 40 pictures a second. So far only
+scripts have played it; see `NOTES.md`.
+
 You need your own copy of the game. The app and this repository contain no
 game data.
 
@@ -26,7 +30,7 @@ launcher. Settings (`user.conf`), saves and, in a debug build, the log
 | Left space bar | left mouse button: walk, pick up, get in, menus |
 | Right space bar | right mouse button: shoot |
 | Middle space bar | Space: ends a mission that is won or lost |
-| Fn + arrows, or W A S D | the engine's arrow keys and hotkeys |
+| Fn + arrows, or W A S D | move the map |
 | 1 ... 4 | select an agent |
 | P | pause |
 | Esc | leave the mission or menu |
