@@ -55,9 +55,10 @@ struct TileSpans {
 //! Where the drawing goes, and the part of it that may be drawn on.
 //!
 //! Nothing is drawn at once. The steps of a picture are recorded, and
-//! flush() draws them in bands of kBandLines lines: each band in internal
-//! RAM, and the bands on both cores. A mission draws each pixel several
-//! times, and PSRAM is the slow part of that.
+//! flush() draws them from the last one to the first, with a bit for each
+//! pixel that is done: a mission has up to four tiles on top of each other,
+//! and this way each pixel is read and written once. Both cores take bands of
+//! kBandLines lines.
 class Canvas {
 public:
     static constexpr int kBandLines = 16;
@@ -94,8 +95,6 @@ private:
     std::vector<DrawCommand> commands_;
     std::vector<void *> garbage_;
     bool cleared_ = false;  // the picture starts black
-    uint16_t *band_[2] {};
-    bool bandsReady_ = false;
 };
 
 inline uint16_t toRgb565(uint8_t r, uint8_t g, uint8_t b) {

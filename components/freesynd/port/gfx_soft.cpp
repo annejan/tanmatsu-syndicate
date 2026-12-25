@@ -17,12 +17,13 @@ namespace fs_eng {
 Canvas::~Canvas() {
     commands_.clear();
     flush();
-    fsp_free_fast(band_[0]);
-    fsp_free_fast(band_[1]);
 }
 
 void Canvas::setTarget(const Surface565 &target) {
     flush();
+    if (target.width > FSP_MAX_W) {
+        throw InitializationFailedException("A picture is wider than the screen");
+    }
     target_ = target;
     resetViewport();
 }
@@ -189,8 +190,7 @@ bool SoftTexture::setAsRenderTarget() {
 bool SoftTexture::create8bitsSurfaceFromData(const uint8_t *srcPixels, int width, int height, uint8_t colorKey) {
     release();
     const size_t bytes = static_cast<size_t>(width) * height;
-    // Aligned and with a whole word at the end: blit() reads words.
-    indexed_ = static_cast<uint8_t *>(malloc((bytes + 7) & ~static_cast<size_t>(3)));
+    indexed_ = static_cast<uint8_t *>(malloc(bytes));
     if (indexed_ == nullptr) {
         return false;
     }
@@ -266,116 +266,165 @@ void SoftTexture::renderFullTextureStrech(int width, int height) {
 
 namespace {
 
-// One line, as large as the texture. `key` is 255 in all of the engine's
-// textures, which lets it look at four pixels at a time: most of a tile is
-// either solid or empty.
-inline void lineKeyed(uint16_t *out, const uint8_t *in, int count, const uint16_t *table) {
-    while (count > 0 && (reinterpret_cast<uintptr_t>(in) & 3) != 0) {
-        if (*in != 255) {
-            *out = table[*in];
+// A line of the picture while it is drawn from front to back.
+struct Line {
+    uint16_t *pixels;
+    uint32_t done[FSP_MAX_W / 32];  // a bit for each pixel
+    int left;                       // pixels that are not done
+};
+
+// Marks the pixels from x to x + count as done, and calls put(from, n) for
+// each run of them that was not: `from` counts from x.
+template <class Put>
+inline void paint(Line &line, int x, int count, Put put) {
+    int from = 0;
+    while (from < count) {
+        const int bit = (x + from) & 31, n = std::min(32 - bit, count - from);
+        uint32_t &word = line.done[(x + from) >> 5];
+        const uint32_t mask = (n == 32 ? ~0u : (1u << n) - 1) << bit;
+        uint32_t open = mask & ~word;
+        if (open == mask) {
+            word |= mask;
+            put(from, n);
+            line.left -= n;
+        } else if (open != 0) {
+            word |= mask;
+            open >>= bit;
+            int at = from;
+            do {
+                const int skip = __builtin_ctz(open);
+                at += skip;
+                open >>= skip;
+                const uint32_t closed = ~open;  // never 0: open is not all of the word
+                const int run = __builtin_ctz(closed);
+                put(at, run);
+                line.left -= run;
+                at += run;
+                open >>= run;
+            } while (open != 0);
         }
-        in++;
-        out++;
-        count--;
+        from += n;
     }
-    while (count >= 4) {
-        const uint32_t four = *reinterpret_cast<const uint32_t *>(in);
-        const uint32_t inverse = ~four;
-        if (inverse != 0) {
-            if (((inverse - 0x01010101u) & four & 0x80808080u) == 0) {  // no byte is 255
-                out[0] = table[four & 0xFF];
-                out[1] = table[(four >> 8) & 0xFF];
-                out[2] = table[(four >> 16) & 0xFF];
-                out[3] = table[four >> 24];
-            } else {
-                for (int i = 0; i < 4; i++) {
-                    if (in[i] != 255) {
-                        out[i] = table[in[i]];
-                    }
-                }
+}
+
+inline void putIndexed(uint16_t *out, const uint8_t *p, int count, const uint16_t *table) {
+    for (; count >= 4; count -= 4, p += 4, out += 4) {
+        const uint16_t a = table[p[0]], b = table[p[1]], c = table[p[2]], d = table[p[3]];
+        out[0] = a;
+        out[1] = b;
+        out[2] = c;
+        out[3] = d;
+    }
+    for (; count > 0; count--) {
+        *out++ = table[*p++];
+    }
+}
+
+inline void paintIndexed(Line &line, int x, int count, const uint8_t *p, const uint16_t *table) {
+    uint16_t *out = line.pixels + x;
+    paint(line, x, count, [=](int from, int n) { putIndexed(out + from, p + from, n, table); });
+}
+
+inline void paintPicture(Line &line, int x, int count, const uint16_t *p) {
+    uint16_t *out = line.pixels + x;
+    paint(line, x, count, [=](int from, int n) { memcpy(out + from, p + from, static_cast<size_t>(n) * 2); });
+}
+
+inline void paintColor(Line &line, int x, int count, uint16_t color) {
+    uint16_t *out = line.pixels + x;
+    paint(line, x, count, [=](int from, int n) { std::fill_n(out + from, n, color); });
+}
+
+// 8-bit pixels, 1:1, of which 255 is transparent. Four at a time where they
+// are all transparent or all solid.
+inline void paintKeyed(Line &line, int x, const uint8_t *in, int count, const uint16_t *table) {
+    int i = 0;
+    while (i < count) {
+        while (i < count && in[i] == 255) {
+            i++;
+            while ((reinterpret_cast<uintptr_t>(in + i) & 3) == 0 && i + 4 <= count &&
+                   *reinterpret_cast<const uint32_t *>(in + i) == 0xFFFFFFFFu) {
+                i += 4;
             }
         }
-        in += 4;
-        out += 4;
-        count -= 4;
-    }
-    while (count > 0) {
-        if (*in != 255) {
-            *out = table[*in];
+        const int start = i;
+        while (i < count && in[i] != 255) {
+            i++;
         }
-        in++;
-        out++;
-        count--;
+        if (i > start) {
+            paintIndexed(line, x + start, i - start, in + start, table);
+        }
     }
 }
 
-// One line of a tile, from its spans. The caller clips to [x0, x1).
-inline void lineSpans(uint16_t *line, const uint8_t *in, int left, int x0, int x1, const uint16_t *table) {
+// A line of a tile, from its spans.
+inline void paintSpans(Line &line, const uint8_t *in, int left, int x0, int x1, const uint16_t *table) {
     for (int spans = *in++; spans > 0; spans--) {
-        int x = left + in[0], count = in[1];
+        const int x = left + in[0], end = x + in[1];
         const uint8_t *p = in + 2;
-        in = p + count;
-        if (x < x0) {
-            p += x0 - x;
-            count -= x0 - x;
-            x = x0;
-        }
-        count = std::min(count, x1 - x);
-        uint16_t *out = line + x;
-        for (; count >= 4; count -= 4, p += 4, out += 4) {
-            const uint16_t a = table[p[0]], b = table[p[1]], c = table[p[2]], d = table[p[3]];
-            out[0] = a;
-            out[1] = b;
-            out[2] = c;
-            out[3] = d;
-        }
-        for (; count > 0; count--) {
-            *out++ = table[*p++];
+        in = p + (end - x);
+        const int from = std::max(x, x0), to = std::min(end, x1);
+        if (from < to) {
+            paintIndexed(line, from, to - from, p + (from - x), table);
         }
     }
 }
 
-// Line y of a command, into the line of the picture that starts at `line`.
-inline void drawLine(const DrawCommand &c, int y, uint16_t *line) {
+// Scaled, flipped, opaque or with another key.
+void paintIndexedX(Line &line, const DrawCommand &c, int row) {
+    uint16_t colors[FSP_MAX_W];
+    const int column = (c.x0 - c.left) / c.ratio;
+    int rest = c.ratio - (c.x0 - c.left) % c.ratio;  // how often this column comes again
+    const int step = c.flipped ? -1 : 1;
+    const uint8_t *p = static_cast<const uint8_t *>(c.source) + row / c.ratio * c.stride +
+                       (c.flipped ? c.width - 1 - column : column);
+    int start = c.x0;  // of the solid pixels that are not painted yet
+    for (int x = c.x0; x < c.x1; x++) {
+        const uint8_t index = *p;
+        if (c.keyed && index == c.key) {
+            if (x > start) {
+                paintPicture(line, start, x - start, colors + start);
+            }
+            start = x + 1;
+        } else {
+            colors[x] = c.table[index];
+        }
+        if (--rest == 0) {
+            rest = c.ratio;
+            p += step;
+        }
+    }
+    if (c.x1 > start) {
+        paintPicture(line, start, c.x1 - start, colors + start);
+    }
+}
+
+// The part of a command that is on line y.
+inline void paintLine(const DrawCommand &c, int y, Line &line) {
     const int row = y - c.top;
     switch (c.kind) {
     case DrawCommand::kFill:
-        std::fill(line + c.x0, line + c.x1, c.color);
+        paintColor(line, c.x0, c.x1 - c.x0, c.color);
         break;
     case DrawCommand::kTile: {
         const TileSpans *tile = static_cast<const TileSpans *>(c.source);
-        lineSpans(line, tile->data + tile->line[row], c.left, c.x0, c.x1, c.table);
+        paintSpans(line, tile->data + tile->line[row], c.left, c.x0, c.x1, c.table);
         break;
     }
     case DrawCommand::kIndexed:
-        lineKeyed(line + c.x0, static_cast<const uint8_t *>(c.source) + row * c.stride + (c.x0 - c.left),
-                  c.x1 - c.x0, c.table);
+        paintKeyed(line, c.x0, static_cast<const uint8_t *>(c.source) + row * c.stride + (c.x0 - c.left),
+                   c.x1 - c.x0, c.table);
         break;
-    case DrawCommand::kIndexedX: {
-        const uint8_t *in = static_cast<const uint8_t *>(c.source) + row / c.ratio * c.stride;
-        const int column = (c.x0 - c.left) / c.ratio;
-        int rest = c.ratio - (c.x0 - c.left) % c.ratio;  // how often this column comes again
-        const int step = c.flipped ? -1 : 1;
-        const uint8_t *p = in + (c.flipped ? c.width - 1 - column : column);
-        for (int x = c.x0; x < c.x1; x++) {
-            const uint8_t index = *p;
-            if (!c.keyed || index != c.key) {
-                line[x] = c.table[index];
-            }
-            if (--rest == 0) {
-                rest = c.ratio;
-                p += step;
-            }
-        }
+    case DrawCommand::kIndexedX:
+        paintIndexedX(line, c, row);
         break;
-    }
     case DrawCommand::kPicture: {
         const uint16_t *in = static_cast<const uint16_t *>(c.source) + row / c.ratio * c.stride;
         if (c.ratio == 1) {
-            memcpy(line + c.x0, in + (c.x0 - c.left), static_cast<size_t>(c.x1 - c.x0) * sizeof(uint16_t));
+            paintPicture(line, c.x0, c.x1 - c.x0, in + (c.x0 - c.left));
         } else {
             for (int x = c.x0; x < c.x1; x++) {
-                line[x] = in[(x - c.left) / c.ratio];
+                paintColor(line, x, 1, in[(x - c.left) / c.ratio]);
             }
         }
         break;
@@ -385,37 +434,36 @@ inline void drawLine(const DrawCommand &c, int y, uint16_t *line) {
 
 }  // namespace
 
-void Canvas::drawBand(void *arg, int band, int worker) {
+void Canvas::drawBand(void *arg, int band, [[maybe_unused]] int worker) {
     const Canvas &self = *static_cast<const Canvas *>(arg);
     const Surface565 &target = self.target_;
     const int from = band * kBandLines, to = std::min(from + kBandLines, target.height);
-    uint16_t *picture = target.pixels + static_cast<size_t>(from) * target.width;
-    const size_t bytes = static_cast<size_t>(to - from) * target.width * sizeof(uint16_t);
-    uint16_t *work = target.width <= FSP_MAX_W && self.band_[worker] != nullptr ? self.band_[worker] : picture;
-    if (self.cleared_) {
-        memset(work, 0, bytes);
-    } else if (work != picture) {
-        memcpy(work, picture, bytes);
+    Line lines[kBandLines];
+    for (int y = from; y < to; y++) {
+        Line &line = lines[y - from];
+        line.pixels = target.pixels + static_cast<size_t>(y) * target.width;
+        line.left = target.width;
+        memset(line.done, 0, sizeof(line.done));
     }
-    for (const DrawCommand &c : self.commands_) {
-        const int y1 = std::min<int>(c.y1, to);
-        for (int y = std::max<int>(c.y0, from); y < y1; y++) {
-            drawLine(c, y, work + static_cast<size_t>(y - from) * target.width);
+    for (auto c = self.commands_.rbegin(); c != self.commands_.rend(); ++c) {
+        const int y1 = std::min<int>(c->y1, to);
+        for (int y = std::max<int>(c->y0, from); y < y1; y++) {
+            if (lines[y - from].left > 0) {
+                paintLine(*c, y, lines[y - from]);
+            }
         }
     }
-    if (work != picture) {
-        memcpy(picture, work, bytes);
+    if (self.cleared_) {
+        for (int y = from; y < to; y++) {
+            if (lines[y - from].left > 0) {
+                paintColor(lines[y - from], 0, target.width, 0);
+            }
+        }
     }
 }
 
 void Canvas::flush() {
     if ((pending() || cleared_) && target_.pixels != nullptr) {
-        if (!bandsReady_) {
-            bandsReady_ = true;
-            for (uint16_t *&b : band_) {
-                b = static_cast<uint16_t *>(fsp_alloc_fast(FSP_MAX_W * kBandLines * sizeof(uint16_t)));
-            }
-        }
         const uint32_t start = fsp_micros();
         fsp_parallel(drawBand, this, (target_.height + kBandLines - 1) / kBandLines);
         rasterUs += fsp_micros() - start;

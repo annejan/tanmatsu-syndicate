@@ -60,10 +60,6 @@ typedef void (*fsp_audio_fill_t)(int16_t* samples, int frames);
 bool fsp_audio_start(fsp_audio_fill_t fill);
 void fsp_audio_stop(void);
 
-// Memory that is read for every pixel or sample; NULL when there is none.
-void* fsp_alloc_fast(uint32_t bytes);
-void  fsp_free_fast(void* p);
-
 // Calls work(arg, i, worker) once for each i from 0 to count - 1, on both
 // cores, and returns when all are done. `worker` is 0 or 1: two calls at the
 // same time have different ones.

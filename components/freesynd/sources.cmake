@@ -79,6 +79,7 @@ endfunction()
 
 # The files that are built from a changed copy.
 set(FS_PATCHED
+    game/menus/maprenderer.cpp
     kernel/src/model/mission.cpp
     kernel/src/model/pedpathfinding.cpp
 )
@@ -94,6 +95,49 @@ macro(fs_make_patches)
     fs_patch(kernel/src/model/mission.cpp
         "    thread_local std::mt19937 rng(std::random_device{}())@SEMI@"
         "    static std::mt19937 rng(std::random_device{}())@SEMI@"
+        # The grid has a std::vector for each tile of the map, 100000 and more.
+        # Every tick gave each of them a new empty one: 15 ms on the badge.
+        # Only the cells that the tick before filled need it.
+        "void Mission::insertIntoSpatialGrid("
+        "static std::vector<int> dynamicCells@SEMI@  // the cells in use of dynamicSpatialGrid_
+
+void Mission::insertIntoSpatialGrid("
+        "                grid[tx + ty * mmax_x_ + tz * mmax_m_xy].push_back(obj)@SEMI@"
+        "                grid[tx + ty * mmax_x_ + tz * mmax_m_xy].push_back(obj)@SEMI@
+                if (&grid == &dynamicSpatialGrid_) {
+                    dynamicCells.push_back(tx + ty * mmax_x_ + tz * mmax_m_xy)@SEMI@
+                }"
+        "    dynamicSpatialGrid_.assign(mmax_x_ * mmax_y_ * mmax_z_, {})@SEMI@"
+        "    if (dynamicSpatialGrid_.size() != static_cast<size_t>(mmax_x_ * mmax_y_ * mmax_z_)) {
+        dynamicSpatialGrid_.assign(mmax_x_ * mmax_y_ * mmax_z_, {})@SEMI@
+    } else {
+        for (int cell : dynamicCells) {
+            dynamicSpatialGrid_[cell].clear()@SEMI@
+        }
+    }
+    dynamicCells.clear()@SEMI@"
+    )
+    # One line of tiles has one height on the screen, and goes to the right in
+    # steps of a tile. Skip the lines and the ends of lines that the test in
+    # the loop would refuse tile by tile.
+    fs_patch(game/menus/maprenderer.cpp
+        "            for (int tile_x = sw_ext@SEMI@ tile_y >= chky && tile_x < pMap_->maxTx()@SEMI@ ++tile_x) {"
+        "            const int line_h = ((pMap_->maxTz() + sw_ext + tile_y) - (tile_z - 1)) * (fs_eng::Tile::kTileHeight / 3)@SEMI@
+            if (line_h < viewportOriginPt_.y - fs_eng::Tile::kTileHeight * 2
+                || line_h + fs_eng::Tile::kTileHeight * 2 >= cmh) {
+                --tile_z@SEMI@
+                continue@SEMI@
+            }
+            const int first_w = (pMap_->maxTx() + (sw_ext - tile_y)) * (fs_eng::Tile::kTileWidth / 2)@SEMI@
+            const int min_w = viewportOriginPt_.x - kGameplayPanelWidth - fs_eng::Tile::kTileWidth * 2@SEMI@
+            const int skip = first_w < min_w ? (min_w - first_w) / fs_eng::Tile::kTileWidth : 0@SEMI@
+            tile_y -= skip@SEMI@
+            for (int tile_x = sw_ext + skip@SEMI@ tile_y >= chky && tile_x < pMap_->maxTx()@SEMI@ ++tile_x) {"
+        "                int coord_h = ((pMap_->maxTz() + tile_x + tile_y)"
+        "                if (screen_w + fs_eng::Tile::kTileWidth * 2 >= cmw) {
+                    break@SEMI@
+                }
+                int coord_h = ((pMap_->maxTz() + tile_x + tile_y)"
     )
     # int32_t is long here: it does not bind to int&.
     fs_patch(kernel/src/model/pedpathfinding.cpp

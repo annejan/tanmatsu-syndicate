@@ -126,14 +126,6 @@ void fsp_parallel(void (*work)(void *arg, int i, int worker), void *arg, int cou
     helper.join();
 }
 
-void *fsp_alloc_fast(uint32_t bytes) {
-    return malloc(bytes);
-}
-
-void fsp_free_fast(void *p) {
-    free(p);
-}
-
 uint32_t fsp_micros(void) {
     using namespace std::chrono;
     return static_cast<uint32_t>(duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count());

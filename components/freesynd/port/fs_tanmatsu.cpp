@@ -476,7 +476,7 @@ void fsp_parallel(void (*work)(void *arg, int i, int worker), void *arg, int cou
         job.start = xSemaphoreCreateBinary();
         job.done = xSemaphoreCreateBinary();
         helped = job.start != nullptr && job.done != nullptr &&
-                 xTaskCreatePinnedToCore(helperTask, "fs-draw", 4096, nullptr, 4, nullptr, 1) == pdPASS;
+                 xTaskCreatePinnedToCore(helperTask, "fs-draw", 8192, nullptr, 4, nullptr, 1) == pdPASS;
     }
     job.work = work;
     job.arg = arg;
@@ -498,14 +498,6 @@ bool fsp_audio_start(fsp_audio_fill_t fill) {
 
 void fsp_audio_stop(void) {
     tpk_audio_stop();
-}
-
-void *fsp_alloc_fast(uint32_t bytes) {
-    return heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-}
-
-void fsp_free_fast(void *p) {
-    heap_caps_free(p);
 }
 
 void fsp_error(const char *text) {
