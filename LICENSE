@@ -36,6 +36,23 @@ its own licence. All of them allow this combination.
 6. The Tanmatsu port (main, host, components/freesynd/port and shim, the
    build files and tools) is copyright (c) 2026 Anne Jan Brouwer. The SPDX
    header of each file gives its licence: GPL-3.0-or-later, MIT or CC0-1.0.
+   The icons are original art, under the MIT licence.
+
+7. The app binary also has these libraries in it. They are not in this
+   repository: the build gets them from ESP-IDF and from the component
+   registry (dependencies.lock has the versions).
+   - ESP-IDF v6.0.2 and the Espressif components for USB and the display
+     panel: copyright (c) Espressif Systems (Shanghai) CO LTD, under the
+     Apache License, version 2.0. ESP-IDF has parts by others, under their
+     own licences: see "Copyrights and Licenses" in its documentation.
+   - badge-bsp and the Nicolai Electronics drivers for the audio codec, the
+     panel and the coprocessor: copyright (c) 2025 Nicolai Electronics,
+     badge-bsp also (c) 2024 Orange-Murker, under the MIT licence.
+   - hid-host: copyright (c) 2026 Anne Jan Brouwer, under the MIT licence.
+   - pax-gfx: copyright (c) 2021-2026 Julian Scheffers, under the MIT
+     licence.
+   - bmi270: copyright (c) 2025 Nicolai Electronics and (c) 2023 Bosch
+     Sensortec GmbH, under the BSD 3-Clause licence.
 
 Syndicate is a trademark of Electronic Arts. This port is not made, endorsed
 or supported by Electronic Arts or by the FreeSynd team.

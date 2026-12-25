@@ -12,7 +12,7 @@
     "64x64": "icon64.png"
   },
   "author": "FreeSynd team - Tanmatsu port by Anne Jan Brouwer",
-  "license_type": "GPL-3.0-or-later",
+  "license_type": "GPL-3.0-or-later AND GPL-2.0-or-later AND LGPL-2.1-or-later AND MIT AND Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND BSL-1.0",
   "license_file": "LICENSE",
   "application": [
     {
