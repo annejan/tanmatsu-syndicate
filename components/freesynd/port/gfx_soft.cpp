@@ -266,11 +266,14 @@ void SoftTexture::renderFullTextureStrech(int width, int height) {
 
 namespace {
 
+constexpr int kWords = FSP_MAX_W / 32;
+
 // A line of the picture while it is drawn from front to back.
 struct Line {
     uint16_t *pixels;
-    uint32_t done[FSP_MAX_W / 32];  // a bit for each pixel
-    int left;                       // pixels that are not done
+    uint8_t *full;          // of the band: how many lines have all of a word done
+    uint32_t done[kWords];  // a bit for each pixel
+    int left;               // pixels that are not done
 };
 
 // Marks the pixels from x to x + count as done, and calls put(from, n) for
@@ -278,33 +281,56 @@ struct Line {
 template <class Put>
 inline void paint(Line &line, int x, int count, Put put) {
     int from = 0;
+    int start = -1;  // of a run that may go on in the next word
+    auto close = [&](int end) {
+        if (start >= 0) {
+            put(start, end - start);
+            line.left -= end - start;
+            start = -1;
+        }
+    };
     while (from < count) {
-        const int bit = (x + from) & 31, n = std::min(32 - bit, count - from);
-        uint32_t &word = line.done[(x + from) >> 5];
+        const int bit = (x + from) & 31, n = std::min(32 - bit, count - from), w = (x + from) >> 5;
+        const uint32_t before = line.done[w];
         const uint32_t mask = (n == 32 ? ~0u : (1u << n) - 1) << bit;
-        uint32_t open = mask & ~word;
+        uint32_t open = mask & ~before;
+        if (open == 0) {
+            close(from);
+            from += n;
+            continue;
+        }
+        line.done[w] = before | mask;
+        if ((before | mask) == ~0u) {
+            line.full[w]++;
+        }
         if (open == mask) {
-            word |= mask;
-            put(from, n);
-            line.left -= n;
-        } else if (open != 0) {
-            word |= mask;
+            if (start < 0) {
+                start = from;
+            }
+        } else {
             open >>= bit;
+            if ((open & 1) == 0) {
+                close(from);
+            }
             int at = from;
             do {
                 const int skip = __builtin_ctz(open);
                 at += skip;
                 open >>= skip;
-                const uint32_t closed = ~open;  // never 0: open is not all of the word
-                const int run = __builtin_ctz(closed);
-                put(at, run);
-                line.left -= run;
+                const int run = __builtin_ctz(~open);  // open is never all ones here
+                if (start < 0) {
+                    start = at;
+                }
                 at += run;
                 open >>= run;
+                if (at < from + n) {
+                    close(at);
+                }
             } while (open != 0);
         }
         from += n;
     }
+    close(count);
 }
 
 inline void putIndexed(uint16_t *out, const uint8_t *p, int count, const uint16_t *table) {
@@ -358,14 +384,13 @@ inline void paintKeyed(Line &line, int x, const uint8_t *in, int count, const ui
 }
 
 // A line of a tile, from its spans.
-inline void paintSpans(Line &line, const uint8_t *in, int left, int x0, int x1, const uint16_t *table) {
-    for (int spans = *in++; spans > 0; spans--) {
-        const int x = left + in[0], end = x + in[1];
-        const uint8_t *p = in + 2;
-        in = p + (end - x);
-        const int from = std::max(x, x0), to = std::min(end, x1);
+inline void paintSpans(Line &line, const TileSpans &tile, int row, int left, int x0, int x1, const uint16_t *table) {
+    const uint8_t *pixels = tile.pixels();
+    for (int i = tile.line[row]; i < tile.line[row + 1]; i++) {
+        const TileSpans::Run run = tile.runs[i];
+        const int x = left + run.x, from = std::max(x, x0), to = std::min(x + run.count, x1);
         if (from < to) {
-            paintIndexed(line, from, to - from, p + (from - x), table);
+            paintIndexed(line, from, to - from, pixels + run.pixels + (from - x), table);
         }
     }
 }
@@ -406,11 +431,9 @@ inline void paintLine(const DrawCommand &c, int y, Line &line) {
     case DrawCommand::kFill:
         paintColor(line, c.x0, c.x1 - c.x0, c.color);
         break;
-    case DrawCommand::kTile: {
-        const TileSpans *tile = static_cast<const TileSpans *>(c.source);
-        paintSpans(line, tile->data + tile->line[row], c.left, c.x0, c.x1, c.table);
+    case DrawCommand::kTile:
+        paintSpans(line, *static_cast<const TileSpans *>(c.source), row, c.left, c.x0, c.x1, c.table);
         break;
-    }
     case DrawCommand::kIndexed:
         paintKeyed(line, c.x0, static_cast<const uint8_t *>(c.source) + row * c.stride + (c.x0 - c.left),
                    c.x1 - c.x0, c.table);
@@ -439,14 +462,28 @@ void Canvas::drawBand(void *arg, int band, [[maybe_unused]] int worker) {
     const Surface565 &target = self.target_;
     const int from = band * kBandLines, to = std::min(from + kBandLines, target.height);
     Line lines[kBandLines];
+    uint8_t full[kWords] {};
     for (int y = from; y < to; y++) {
         Line &line = lines[y - from];
         line.pixels = target.pixels + static_cast<size_t>(y) * target.width;
+        line.full = full;
         line.left = target.width;
         memset(line.done, 0, sizeof(line.done));
     }
     for (auto c = self.commands_.rbegin(); c != self.commands_.rend(); ++c) {
         const int y1 = std::min<int>(c->y1, to);
+        if (c->y0 >= to || y1 <= from) {
+            continue;
+        }
+        // Most tiles of a high building are behind others.
+        int w = c->x0 >> 5;
+        const int last = (c->x1 - 1) >> 5;
+        while (w <= last && full[w] == to - from) {
+            w++;
+        }
+        if (w > last) {
+            continue;
+        }
         for (int y = std::max<int>(c->y0, from); y < y1; y++) {
             if (lines[y - from].left > 0) {
                 paintLine(*c, y, lines[y - from]);
@@ -487,14 +524,12 @@ const TileSpans *SoftTexture::spans(int id) {
     if (tiles_[id] != nullptr) {
         return tiles_[id];
     }
-    // At most 32 spans in a line, of two bytes each.
-    std::vector<uint8_t> data;
-    data.reserve(48 * 66);
+    std::vector<TileSpans::Run> runs;
+    std::vector<uint8_t> pixels;
     uint16_t starts[49];
     const uint8_t *in = indexed_ + (id / 16) * 48 * width_ + (id % 16) * 64;
     for (int y = 0; y < 48; y++, in += width_) {
-        starts[y] = static_cast<uint16_t>(data.size());
-        data.push_back(0);
+        starts[y] = static_cast<uint16_t>(runs.size());
         for (int x = 0; x < 64;) {
             if (in[x] == 255) {
                 x++;
@@ -504,18 +539,18 @@ const TileSpans *SoftTexture::spans(int id) {
             while (end < 64 && in[end] != 255) {
                 end++;
             }
-            data[starts[y]]++;
-            data.push_back(static_cast<uint8_t>(x));
-            data.push_back(static_cast<uint8_t>(end - x));
-            data.insert(data.end(), in + x, in + end);
+            runs.push_back({static_cast<uint8_t>(x), static_cast<uint8_t>(end - x), static_cast<uint16_t>(pixels.size())});
+            pixels.insert(pixels.end(), in + x, in + end);
             x = end;
         }
     }
-    starts[48] = static_cast<uint16_t>(data.size());
-    TileSpans *tile = static_cast<TileSpans *>(malloc(sizeof(TileSpans) + data.size()));
+    starts[48] = static_cast<uint16_t>(runs.size());
+    const size_t runBytes = runs.size() * sizeof(TileSpans::Run);
+    TileSpans *tile = static_cast<TileSpans *>(malloc(sizeof(TileSpans) + runBytes + pixels.size()));
     if (tile != nullptr) {
         memcpy(tile->line, starts, sizeof(starts));
-        memcpy(tile->data, data.data(), data.size());
+        std::copy(runs.begin(), runs.end(), tile->runs);
+        std::copy(pixels.begin(), pixels.end(), reinterpret_cast<uint8_t *>(tile->runs) + runBytes);
         tiles_[id] = tile;
     }
     return tile;

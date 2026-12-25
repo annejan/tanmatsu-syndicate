@@ -45,11 +45,18 @@ struct DrawCommand {
     const uint16_t *table;
 };
 
-//! The pixels of a tile that are not transparent. A line is a number of
-//! spans; a span is its first x, its length and its pixels.
+//! The pixels of a tile that are not transparent, as horizontal runs. The
+//! runs come first and the pixels after them: a tile that is behind others
+//! costs no read of its pixels.
 struct TileSpans {
-    uint16_t line[49];
-    uint8_t data[];
+    struct Run {
+        uint8_t x, count;
+        uint16_t pixels;    //!< from the end of the runs
+    };
+    uint16_t line[49];      //!< the first run of each line; [48] is their number
+    Run runs[];
+
+    const uint8_t *pixels() const { return reinterpret_cast<const uint8_t *>(runs + line[48]); }
 };
 
 //! Where the drawing goes, and the part of it that may be drawn on.
