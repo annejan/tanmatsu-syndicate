@@ -51,6 +51,18 @@
   save, load, a text field, quit. By the human: the USB mouse and the sound.
   They did not say which missions they tried.
 
+## Release 0.1.0 (2026-12-25)
+- Repository public, tag `v0.1.0`, app repository pull request Nicolai-Electronics/app-repository#362.
+- The CI binary (crc32 0xead24b0f) is in AppFS and in `/sd/apps/com.annejan.freesynd`. It differs from the build that
+  the human played only in version, build time and hashes (74 bytes). It was started; the camera was dark, so
+  nobody has confirmed its picture yet.
+- For a next version: the engine got six commits of game logic on 2026-12-25 (2f8657e..9c2a151: weapon timers, aim and
+  armour fixes, a new AI for enemy agents that its author calls "in progress"). Our patched copies
+  (`sources.cmake`) touch mission.cpp, which changed there.
+- Gaps in the engine at 2f8657e: American Revolt; objective type 0x00 and part of the mission scripts
+  (`missionmanager.cpp`); persuaded civilians bring no money and dead civilians do not change a country's mood
+  (`Mission::updateStats()`); two halves of slopes for the pointer (`adjustForSlopeNS/EW`).
+
 ## Lessons for the skill
 - `std::format` links libstdc++'s `floating_to_chars.o`, 154 KB, even when no float is printed. Own
   definitions of `std::to_chars` for float, double and long double (snprintf) keep it out. Source:

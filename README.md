@@ -8,6 +8,9 @@
 missions, saves. Missions show 30 to 40 pictures a second. The release build
 has been played on the badge. Not every mission has been tried.
 
+The app for the badge is on the
+[releases page](https://github.com/annejan/tanmatsu-syndicate/releases).
+
 You need your own copy of the game. The app and this repository contain no
 game data.
 
