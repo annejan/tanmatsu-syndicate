@@ -10,6 +10,7 @@
 // port/fs_script.h describes the script. Its pictures go to the output folder.
 // The sound goes to <output folder>/sound.wav.
 
+#include <atomic>
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
@@ -19,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "app.h"
@@ -109,6 +111,27 @@ uint32_t fsp_ticks_ms(void) {
 
 void fsp_delay_ms(uint32_t ms) {
     clockMs += ms;
+}
+
+// Two threads, as the badge has two cores: a race shows here too.
+void fsp_parallel(void (*work)(void *arg, int i, int worker), void *arg, int count) {
+    std::atomic<int> next {0};
+    auto drain = [&](int worker) {
+        for (int i; (i = next.fetch_add(1)) < count;) {
+            work(arg, i, worker);
+        }
+    };
+    std::thread helper(drain, 1);
+    drain(0);
+    helper.join();
+}
+
+void *fsp_alloc_fast(uint32_t bytes) {
+    return malloc(bytes);
+}
+
+void fsp_free_fast(void *p) {
+    free(p);
 }
 
 uint32_t fsp_micros(void) {

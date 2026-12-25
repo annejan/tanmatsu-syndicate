@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "fs-engine/enginecommon.h"
 #include "fs-engine/gfx/fstexture.h"
@@ -23,9 +24,45 @@ struct Surface565 {
     int height = 0;
 };
 
+//! One recorded drawing step. The rectangle is clipped: x1 and y1 are outside.
+struct DrawCommand {
+    enum Kind : uint8_t {
+        kFill,      //!< one colour
+        kIndexed,   //!< 8-bit pixels, 1:1, colour 255 is transparent
+        kTile,      //!< a tile of the tile set, as spans (TileSpans)
+        kIndexedX,  //!< 8-bit pixels: scaled, flipped, opaque or another key
+        kPicture,   //!< RGB565 pixels
+    };
+    Kind kind;
+    bool flipped, keyed;
+    uint8_t key, ratio;
+    uint16_t color;
+    int16_t x0, y0, x1, y1;
+    int16_t left, top;      //!< where the source rectangle starts, not clipped
+    int16_t width;          //!< of the source rectangle
+    int stride;
+    const void *source;     //!< its first pixel, or the TileSpans
+    const uint16_t *table;
+};
+
+//! The pixels of a tile that are not transparent. A line is a number of
+//! spans; a span is its first x, its length and its pixels.
+struct TileSpans {
+    uint16_t line[49];
+    uint8_t data[];
+};
+
 //! Where the drawing goes, and the part of it that may be drawn on.
+//!
+//! Nothing is drawn at once. The steps of a picture are recorded, and
+//! flush() draws them in bands of kBandLines lines: each band in internal
+//! RAM, and the bands on both cores. A mission draws each pixel several
+//! times, and PSRAM is the slow part of that.
 class Canvas {
 public:
+    static constexpr int kBandLines = 16;
+
+    ~Canvas();
     void setTarget(const Surface565 &target);
     const Surface565 &target() const { return target_; }
 
@@ -36,14 +73,29 @@ public:
     void clear();
     void fillRect(int x, int y, int width, int height, FSColor color);
     void line(int x0, int y0, int x1, int y1, FSColor color);
+    void add(const DrawCommand &command) { commands_.push_back(command); }
+
+    //! Draws what is recorded.
+    void flush();
+    bool pending() const { return !commands_.empty(); }
+    //! free(), after the recorded steps that may read it are drawn.
+    void freeLater(void *memory);
 
     int originX = 0, originY = 0;
     int clipX0 = 0, clipY0 = 0, clipX1 = 0, clipY1 = 0;  // in the target; X1 and Y1 are outside
 
     uint32_t tileCount = 0, spriteCount = 0;  // for the statistics
+    uint32_t rasterUs = 0;
 
 private:
+    static void drawBand(void *self, int band, int worker);
+
     Surface565 target_;
+    std::vector<DrawCommand> commands_;
+    std::vector<void *> garbage_;
+    bool cleared_ = false;  // the picture starts black
+    uint16_t *band_[2] {};
+    bool bandsReady_ = false;
 };
 
 inline uint16_t toRgb565(uint8_t r, uint8_t g, uint8_t b) {
@@ -73,6 +125,7 @@ public:
 private:
     void release();
     void makeTable();
+    const TileSpans *spans(int id);
     void blit(Point2D src, Point2D dst, int width, int height, int ratio, bool flipped);
 
     Canvas &canvas_;
@@ -85,7 +138,8 @@ private:
     Palette palette_ {};            // as set, for the next loadTextureFromSurface()
     Palette loadedPalette_ {};      // what the texture shows
     FSColor modulation_ {255, 255, 255, 255};
-    uint16_t table_[256] {};
+    uint16_t *table_ = nullptr;     // 256 colours; a new one for each change
+    TileSpans **tiles_ = nullptr;   // of the tile set, made when first drawn
 };
 
 }  // namespace fs_eng

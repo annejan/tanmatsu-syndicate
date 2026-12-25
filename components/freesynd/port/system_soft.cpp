@@ -70,9 +70,6 @@ bool SystemSoft::clearScreen() {
 }
 
 void SystemSoft::updateScreen() {
-    if (cursorVisible_) {
-        drawCursor();
-    }
     const uint32_t now = fsp_ticks_ms();
     fpsCount_++;
     if (now - fpsStart_ >= 1000) {
@@ -83,11 +80,16 @@ void SystemSoft::updateScreen() {
     if (showFps) {
         drawFps();
     }
+    canvas_.flush();
+    if (cursorVisible_) {
+        drawCursor();
+    }
     stats.frames++;
     stats.draw_us += fsp_micros() - drawStart_;
     stats.tiles += canvas_.tileCount;
     stats.sprites += canvas_.spriteCount;
-    canvas_.tileCount = canvas_.spriteCount = 0;
+    stats.raster_us += canvas_.rasterUs;
+    canvas_.tileCount = canvas_.spriteCount = canvas_.rasterUs = 0;
 
     // The menus are 320x200 pictures, doubled, which a monitor of 4:3 showed
     // with pixels that are higher than wide. FreeSynd shows a mission with
@@ -308,7 +310,7 @@ void SystemSoft::dashed(Point2D start, int length, int dashLength, int dashOffse
     }
 }
 
-// The cursor
+// The cursor, straight into the picture: after Canvas::flush().
 
 void SystemSoft::setCursor(int x, int y, int hotspot) {
     cursorX_ = x;

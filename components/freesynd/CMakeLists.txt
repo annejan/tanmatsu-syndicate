@@ -49,9 +49,11 @@ fs_make_patches()
 fs_make_cursors(${python})
 
 # Upstream's code is not ours to fix: no warnings for it. Small code first:
-# the app must stay under 50 AppFS pages (3200 KB).
+# the app must stay under 50 AppFS pages (3200 KB). -fsigned-char: a plain
+# char has no sign on RISC-V, and PedInstance::createPath() counts below zero
+# in one: without it an order to walk never ended.
 set_property(SOURCE ${FS_SRCS} APPEND PROPERTY COMPILE_OPTIONS
-    -w -std=gnu++20 -Os -include ${CMAKE_CURRENT_LIST_DIR}/port/fs_prefix.h)
+    -w -std=gnu++20 -Os -fsigned-char -include ${CMAKE_CURRENT_LIST_DIR}/port/fs_prefix.h)
 set_property(SOURCE ${FS_SRCS} port/fs_tanmatsu.cpp APPEND PROPERTY COMPILE_DEFINITIONS NDEBUG ${FS_DEFS})
 foreach(rel ${FS_PATCHED})
     # A copy no longer finds the headers next to the original.

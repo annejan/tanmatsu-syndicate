@@ -64,6 +64,11 @@ void fsp_audio_stop(void);
 void* fsp_alloc_fast(uint32_t bytes);
 void  fsp_free_fast(void* p);
 
+// Calls work(arg, i, worker) once for each i from 0 to count - 1, on both
+// cores, and returns when all are done. `worker` is 0 or 1: two calls at the
+// same time have different ones.
+void fsp_parallel(void (*work)(void* arg, int i, int worker), void* arg, int count);
+
 // An error that ends the game, to be shown to the player at the end.
 void fsp_error(const char* text);
 // The engine's printf(), into the log.
@@ -73,6 +78,7 @@ int fsp_printf(const char* format, ...) __attribute__((format(printf, 1, 2)));
 typedef struct {
     uint32_t frames;
     uint32_t draw_us;     // from the start of the drawing to the present
+    uint32_t raster_us;   // of draw_us: Canvas::flush()
     uint32_t wait_us;     // waiting for a free picture
     uint32_t mix_us;      // sound effects
     uint32_t music_us;    // the OPL synthesizer

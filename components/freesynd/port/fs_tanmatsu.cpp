@@ -29,6 +29,7 @@ extern "C" {
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
 #include "tpk_audio.h"
@@ -69,7 +70,9 @@ namespace {
 
 const char TAG[] = "freesynd";
 
-const uint32_t kGameStack = 256 * 1024;  // in PSRAM
+// In PSRAM. GamePlayMinimapRenderer::initMinimapTexture() alone has an array
+// of 256 KB on the stack, MissionManager::loadMission() one of 112 KB.
+const uint32_t kGameStack = 512 * 1024;
 const int kStartVolume = 60;             // of 100, in decibels
 // How long the game gets to stop after the power button.
 const uint32_t kLeaveTimeoutMs = 8000;
@@ -146,6 +149,11 @@ std::deque<fsp_event_t> scriptEvents;
         tpk_display_present_wait_ms(500);
     }
     fs_input_stop();
+#ifndef FS_RELEASE
+    if (scripted) {
+        quitToLauncher();  // nobody is there to press a key
+    }
+#endif
     if (showError != nullptr) {
         showError(errorText);  // waits for a key and starts the launcher
     }
@@ -318,9 +326,10 @@ void heartbeatTask(void *) {
         fsp_take_stats(&s);
         const float frames = s.frames > 0 ? (float)s.frames : 1.0f;
         ESP_LOGI(TAG,
-                 "alive: %.1f fps; draw %.1f ms, wait %.1f ms a frame; %u tiles, %u sprites; music %.1f ms, "
+                 "alive: %.1f fps; draw %.1f ms (raster %.1f), wait %.1f ms a frame; %u tiles, %u sprites; music %.1f ms, "
                  "effects %.1f ms a second; internal %u, PSRAM %u free, stack %u left",
-                 (float)s.frames / secs, (float)s.draw_us / 1000.0f / frames, (float)s.wait_us / 1000.0f / frames,
+                 (float)s.frames / secs, (float)s.draw_us / 1000.0f / frames,
+                 (float)s.raster_us / 1000.0f / frames, (float)s.wait_us / 1000.0f / frames,
                  (unsigned)((float)s.tiles / frames), (unsigned)((float)s.sprites / frames),
                  (float)s.music_us / 1000.0f / secs, (float)s.mix_us / 1000.0f / secs,
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
@@ -434,6 +443,52 @@ bool fsp_poll(fsp_event_t *ev) {
     }
 #endif
     return fs_input_poll(ev);
+}
+
+// The second core's half of fsp_parallel(). Its priority is under those of
+// the sound and the panel.
+static struct {
+    void (*work)(void *, int, int);
+    void *arg;
+    int count;
+    std::atomic<int> next;
+    SemaphoreHandle_t start, done;
+} job;
+
+static void drainJob(int worker) {
+    for (int i; (i = job.next.fetch_add(1)) < job.count;) {
+        job.work(job.arg, i, worker);
+    }
+}
+
+static void helperTask(void *) {
+    for (;;) {
+        xSemaphoreTake(job.start, portMAX_DELAY);
+        drainJob(1);
+        xSemaphoreGive(job.done);
+    }
+}
+
+void fsp_parallel(void (*work)(void *arg, int i, int worker), void *arg, int count) {
+    static bool ready, helped;
+    if (!ready) {
+        ready = true;
+        job.start = xSemaphoreCreateBinary();
+        job.done = xSemaphoreCreateBinary();
+        helped = job.start != nullptr && job.done != nullptr &&
+                 xTaskCreatePinnedToCore(helperTask, "fs-draw", 4096, nullptr, 4, nullptr, 1) == pdPASS;
+    }
+    job.work = work;
+    job.arg = arg;
+    job.count = count;
+    job.next = 0;
+    if (helped) {
+        xSemaphoreGive(job.start);
+    }
+    drainJob(0);
+    if (helped) {
+        xSemaphoreTake(job.done, portMAX_DELAY);
+    }
 }
 
 bool fsp_audio_start(fsp_audio_fill_t fill) {
