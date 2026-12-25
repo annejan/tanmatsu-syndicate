@@ -58,6 +58,7 @@ private:
     uint8_t *samples_ = nullptr;
     uint32_t length_ = 0;
     uint32_t rate_ = 0;
+    int repeats_ = 0;  // from the file; -1 is without end
     int volume_ = AudioSoft::kMaxVolume;
 };
 

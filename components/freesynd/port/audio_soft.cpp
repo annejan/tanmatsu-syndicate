@@ -304,7 +304,7 @@ void SoundSoft::play(int channel, int loops) const {
     c.position = 0;
     c.fraction = 0;
     c.step = static_cast<uint32_t>((static_cast<uint64_t>(rate_) << 16) / FSP_AUDIO_RATE);
-    c.loops = loops;
+    c.loops = loops != 0 ? loops : repeats_;
     c.volume = volume_;
 }
 
@@ -334,6 +334,7 @@ bool SoundSoft::loadSound(uint8_t *data, uint32_t size) {
         return false;
     }
     uint32_t length = 0, rate = 0;
+    int repeats = 0;
     uint32_t pos = data[20] | (data[21] << 8);
     while (pos + 4 <= size && data[pos] != 0) {
         const uint8_t type = data[pos];
@@ -353,8 +354,12 @@ bool SoundSoft::loadSound(uint8_t *data, uint32_t size) {
         } else if (type == 2) {  // more of the same
             memcpy(samples + length, block, blockLength);
             length += blockLength;
+        } else if (type == 6 && blockLength >= 2) {
+            // A repeat. In the game's files it is around the whole sound.
+            const int count = block[0] | (block[1] << 8);
+            repeats = count == 0xFFFF ? -1 : count;
         }
-        // Silence, markers, texts and repeats do not matter for an effect.
+        // Silence, markers and texts do not matter for an effect.
         pos += 4 + blockLength;
     }
     if (length == 0 || rate == 0) {
@@ -367,6 +372,9 @@ bool SoundSoft::loadSound(uint8_t *data, uint32_t size) {
     samples_ = fitted != nullptr ? fitted : samples;
     length_ = length;
     rate_ = rate;
+    // The bips of the intro go on until the next sound. The applause of 6.7
+    // seconds has 99 repeats too, but nothing stops it after the film.
+    repeats_ = length < rate ? repeats : 0;
     return true;
 }
 
