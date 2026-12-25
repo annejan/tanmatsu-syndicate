@@ -73,7 +73,7 @@ const char TAG[] = "freesynd";
 // In PSRAM. GamePlayMinimapRenderer::initMinimapTexture() alone has an array
 // of 256 KB on the stack, MissionManager::loadMission() one of 112 KB.
 const uint32_t kGameStack = 512 * 1024;
-const int kStartVolume = 60;             // of 100, in decibels
+const int kStartVolume = 100;            // the scale is in decibels: 60 is hardly heard
 // How long the game gets to stop after the power button.
 const uint32_t kLeaveTimeoutMs = 8000;
 

@@ -41,9 +41,11 @@
 - The release build is 1477472 bytes, 23 pages. It has not run on the badge: it takes no script.
 - The film of a won mission has applause with 99 repeats, and nothing in the engine stops it: only sounds
   shorter than a second repeat (`audio_soft.cpp`).
+- 9: speaker volume 100 at start (was 60). A 60 s recording of the intro at volume 60 (2026-12-25 09:35) has no
+  match with the host's sound of the intro: the microphone did not hear the badge. The Heroes II port found
+  the same with a human. Not yet measured at 100.
 - Tested by script: intro, menus, briefing, team selection, missions 1 and 18, walking, shooting, debrief,
-  save, load, a text field, quit. Not tested: keys, USB mouse, power button, the sound by ear (the PC's
-  microphone heard 3 dB over the room at volume 60).
+  save, load, a text field, quit. Not tested: keys, USB mouse, power button, the sound by ear.
 
 ## Lessons for the skill
 - `std::format` links libstdc++'s `floating_to_chars.o`, 154 KB, even when no float is printed. Own
