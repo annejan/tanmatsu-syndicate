@@ -3,7 +3,8 @@
 ## The human's answers
 - 2026-12-25: `/port-game FreeSynd`; "GoG files in ~/Downloads"; "I'm not near computer but Tanmatsu is
   connected". So: tests run unattended, with a script on the card and the camera.
-- 2026-12-25, with the release build on the badge: "Everything is perfect", "plz do release".
+- 2026-12-25, with the release build on the badge: "Everything is perfect", "plz do release",
+  "mouse works too", "and sound is great".
 
 ## Decisions
 - Engine: bni/freesynd 2f8657e, an unchanged submodule. GPL-3.0-or-later. C++20 with exceptions and RTTI.
@@ -47,7 +48,8 @@
 - Release build (crc32 0x018a2db7) in AppFS and as a package in `/sd/apps/com.annejan.freesynd`. The human:
   "Everything is perfect".
 - Tested by script: intro, menus, briefing, team selection, missions 1 and 18, walking, shooting, debrief,
-  save, load, a text field, quit. The human did not say which keys, mouse or missions they tried.
+  save, load, a text field, quit. By the human: the USB mouse and the sound.
+  They did not say which missions they tried.
 
 ## Lessons for the skill
 - `std::format` links libstdc++'s `floating_to_chars.o`, 154 KB, even when no float is printed. Own
