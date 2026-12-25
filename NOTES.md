@@ -43,7 +43,9 @@
   shorter than a second repeat (`audio_soft.cpp`).
 - 9: speaker volume 100 at start (was 60). A 60 s recording of the intro at volume 60 (2026-12-25 09:35) has no
   match with the host's sound of the intro: the microphone did not hear the badge. The Heroes II port found
-  the same with a human. Not yet measured at 100.
+  the same with a human. At 100 the microphone hears it up to 18 dB above the room, and
+  the recording matches the host's sound (correlation 0.73, next best place 0.28). This build (crc32
+  0x3546a7fe) is on the badge.
 - Tested by script: intro, menus, briefing, team selection, missions 1 and 18, walking, shooting, debrief,
   save, load, a text field, quit. Not tested: keys, USB mouse, power button, the sound by ear.
 
@@ -68,3 +70,7 @@
 - A script file on the card (move, click, key, text, shot, quit; `port/fs_script.h`), the same format as the
   host build, let a whole port be brought up with nobody at the badge. The app must leave by itself on an
   error then, not wait for a key. Badge: yes. Belongs: playtest.md, "Unattended runs".
+- To know that a recording is the game and not the room: compare its log spectrum in 40 bands with the host
+  build's sound.wav at every offset. `badge_listen`'s level alone misled: 3 dB over an older baseline was the
+  room. Use 30 s; a recording of 5 or 10 s matched a silent part. Start at speaker volume 100, 60 is not heard.
+  Badge: yes. Belongs: audio.md, playtest.md, "Unattended runs".
