@@ -35,6 +35,12 @@
 - 6: runs before pixels in the tile data: no gain. Kept, it is not slower.
 - 7: whole tiles skipped per band, runs joined over words: raster 21.6 ms, 30 fps in mission 18, 40 fps in
   lighter scenes (the ceiling at 800x480), menus and intro 58 to 60 fps.
+- 8: fixes from the code review (pointer warp, typing on a USB keyboard, power button while loading, short arrow
+  taps, a crash when quitting between two films, repeating bips). Mission 1 by script to the debrief: 34 fps
+  in a street scene, clean quit. This debug build (crc32 0x7cba7811) is on the badge.
+- The release build is 1477472 bytes, 23 pages. It has not run on the badge: it takes no script.
+- The film of a won mission has applause with 99 repeats, and nothing in the engine stops it: only sounds
+  shorter than a second repeat (`audio_soft.cpp`).
 - Tested by script: intro, menus, briefing, team selection, missions 1 and 18, walking, shooting, debrief,
   save, load, a text field, quit. Not tested: keys, USB mouse, power button, the sound by ear (the PC's
   microphone heard 3 dB over the room at volume 60).
