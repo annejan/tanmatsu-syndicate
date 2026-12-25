@@ -142,6 +142,18 @@ void SystemSoft::setNativeAspectRatio(bool native) {
 
 bool SystemSoft::pumpEvents(FS_Event &evtOut) {
     evtOut.type = EVT_NONE;
+    if (warped_ && !relative_) {
+        // SDL reports a warp as a motion, and the engine's map panning
+        // needs it to know where the pointer is.
+        warped_ = false;
+        relX_ = relY_ = 0;
+        evtOut.motion.type = EVT_MSE_MOTION;
+        evtOut.motion.state = buttons_;
+        evtOut.motion.keyMods = mods_;
+        evtOut.motion.x = mouseX_;
+        evtOut.motion.y = mouseY_;
+        return true;
+    }
     fsp_event_t in;
     // Goes on past what the engine does not get: false means "no more".
     while (evtOut.type == EVT_NONE && fsp_poll(&in)) {
@@ -225,6 +237,7 @@ uint32_t SystemSoft::getMousePos(Point2D &point) {
 void SystemSoft::warpMouseTo(int gameX, int gameY) {
     mouseX_ = std::clamp(gameX, 0, width_ - 1);
     mouseY_ = std::clamp(gameY, 0, height_ - 1);
+    warped_ = true;
 }
 
 void SystemSoft::getLastMouseRelDelta(float &xrel, float &yrel) const {

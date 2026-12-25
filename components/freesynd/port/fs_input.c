@@ -18,6 +18,7 @@
 //   Fn + F          the frame rate on screen
 // The volume keys change the speaker volume; the power button leaves.
 
+#include <ctype.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -193,7 +194,7 @@ static void move_pointer(void)
         return;
     }
     if (elapsed > 100) {
-        elapsed = 16;  // the first step, or the game was loading
+        elapsed = 16;  // the game was loading
     }
     last_move          = now;
     const int64_t held = now - arrow_since;
@@ -240,7 +241,9 @@ static void handle_arrow(int which, uint8_t key, bool pressed)
     }
     if (pressed && !(arrow_down[0] || arrow_down[1] || arrow_down[2] || arrow_down[3])) {
         arrow_since = esp_timer_get_time();
-        last_move   = 0;
+        last_move   = arrow_since;
+        // The first step at once: a tap can be over before move_pointer().
+        push(FSP_MOVE, 0, which == 0 ? -2 : (which == 1 ? 2 : 0), which == 2 ? -2 : (which == 3 ? 2 : 0));
     }
     arrow_down[which] = pressed;
 }
@@ -256,6 +259,23 @@ static uint32_t mod_of(uint32_t code)
         case BSP_INPUT_SCANCODE_ESCAPED_RALT: return FSM_RALT;
         default: return 0;
     }
+}
+
+// The letters and digits of a text field, from the scancodes: a USB keyboard
+// sends no characters. 0 for other keys.
+static uint8_t char_of(uint32_t code)
+{
+    if (code >= BSP_INPUT_SCANCODE_1 && code <= BSP_INPUT_SCANCODE_0) {
+        const bool shift = (mods & (FSM_LSHIFT | FSM_RSHIFT)) != 0;
+        return shift ? 0 : (uint8_t)"1234567890"[code - BSP_INPUT_SCANCODE_1];
+    }
+    for (size_t i = 0; i < sizeof(key_map) / sizeof(key_map[0]); i++) {
+        if (key_map[i].pc == code && key_map[i].key >= FSK_A && key_map[i].key <= FSK_A + 25) {
+            const bool shift = (mods & (FSM_LSHIFT | FSM_RSHIFT)) != 0;
+            return (uint8_t)((shift ? 'A' : 'a') + key_map[i].key - FSK_A);
+        }
+    }
+    return 0;
 }
 
 static void handle_scancode(uint32_t code)
@@ -303,6 +323,12 @@ static void handle_scancode(uint32_t code)
             return;
         }
     }
+    if (text_wanted && pressed && !fn_held && !(mods & (FSM_LCTRL | FSM_RCTRL | FSM_LALT | FSM_RALT))) {
+        const uint8_t c = char_of(code);
+        if (c != 0) {
+            push(FSP_TEXT, c, 0, 0);
+        }
+    }
     for (size_t i = 0; i < sizeof(key_map) / sizeof(key_map[0]); i++) {
         if (key_map[i].pc == code) {
             push_key(key_map[i].key, pressed);
@@ -334,11 +360,12 @@ static void handle_navigation(const bsp_input_event_args_navigation_t* nav)
 }
 
 // The character of a keyboard event. The game's names are plain ASCII, and a
-// space comes from the middle space key only: the other two click.
+// space comes from the middle space key only: the other two click. Letters
+// and digits come from handle_scancode().
 static void handle_text(const bsp_input_event_args_keyboard_t* key)
 {
     const uint8_t c = (uint8_t)key->utf8[0];
-    if (text_wanted && !fn_held && c > ' ' && c < 127 && key->utf8[1] == '\0') {
+    if (text_wanted && !fn_held && c > ' ' && c < 127 && key->utf8[1] == '\0' && !isalnum(c)) {
         push(FSP_TEXT, c, 0, 0);
     }
 }
@@ -391,8 +418,11 @@ static void drain_task(void* arg)
     }
 }
 
-static void start_drain(void)
+void fs_input_start(void)
 {
+    if (game_queue != NULL) {
+        return;
+    }
     if (bsp_input_get_queue(&bsp_queue) != ESP_OK || bsp_queue == NULL) {
         return;
     }
@@ -414,9 +444,7 @@ void fs_input_stop(void)
 static void pump(void)
 {
     tpk_crashlog_progress();
-    if (game_queue == NULL) {
-        start_drain();
-    }
+    fs_input_start();
     bsp_input_event_t event;
     while (game_queue != NULL && queue_count < QUEUE_SIZE - 4 && xQueueReceive(game_queue, &event, 0) == pdTRUE) {
         switch (event.type) {

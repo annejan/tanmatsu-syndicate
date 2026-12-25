@@ -31,7 +31,10 @@ launcher. Settings (`user.conf`), saves and, in a debug build, the log
 | Right space bar | right mouse button: shoot |
 | Middle space bar | Space: ends a mission that is won or lost |
 | Fn + arrows, or W A S D | move the map |
-| 1 ... 4 | select an agent |
+| Tab (hold) + arrows | move the map with the pointer |
+| 1 ... 4 | select an agent; 0: all agents, or one |
+| F1 ... F6, Fn + F1, Fn + F2 | pick item 1 to 8 of the agent |
+| Both outer space bars | all agents to full power |
 | P | pause |
 | Esc | leave the mission or menu |
 | Fn + F1 ... F6 | F7 ... F12 |
@@ -46,6 +49,7 @@ A USB mouse on the USB-A port works too. The other keys are the engine's own.
 
 ```
 git clone --recursive <this repository>
+make badgelink                 # once: the upload tool
 make build DEVICE=tanmatsu
 make install DEVICE=tanmatsu   # over badgelink, with the launcher running
 ```

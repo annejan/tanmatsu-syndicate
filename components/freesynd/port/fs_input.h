@@ -12,6 +12,10 @@ extern "C" {
 // The next event from the keys or the mouse.
 bool fs_input_poll(fsp_event_t* ev);
 
+// Starts the task that reads the badge's keys. Before the game loads: that
+// task also watches the power button.
+void fs_input_start(void);
+
 // Stops the task that reads the badge's keys, before the launcher starts.
 void fs_input_stop(void);
 

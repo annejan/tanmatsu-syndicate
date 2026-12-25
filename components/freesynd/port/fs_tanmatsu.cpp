@@ -377,6 +377,7 @@ void fs_tanmatsu_start(fs_fatal_fn fatal) {
 #endif
     heap_caps_register_failed_alloc_callback(allocFailed);
     usb_mouse_start();
+    fs_input_start();
 
     if (xTaskCreatePinnedToCoreWithCaps(gameTask, "fs-game", kGameStack, nullptr, 5, &gameHandle, 0,
                                         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {

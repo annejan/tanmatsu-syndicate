@@ -154,6 +154,9 @@ bool SoftTexture::createStreamingTexture(int width, int height) {
     height_ = height;
     keyed_ = false;
     loaded_ = true;
+    // Black until the first update: the engine can draw it before that.
+    loadedPalette_ = Palette {};
+    makeTable();
     return true;
 }
 

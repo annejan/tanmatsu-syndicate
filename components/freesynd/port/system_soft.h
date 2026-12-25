@@ -81,6 +81,7 @@ private:
     int mouseX_ = kScreenWidth / 2, mouseY_ = kScreenHeight / 2;
     uint32_t buttons_ = 0;  // as SDL's mask: bit 0 left, bit 1 middle, bit 2 right
     bool relative_ = false;
+    bool warped_ = false;   // the engine has not had a motion event for it
     float relX_ = 0, relY_ = 0;
     int mods_ = KMD_NONE;
     bool keys_[128] {};
